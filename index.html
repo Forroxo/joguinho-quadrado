@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Joguinho do Quadrado</title>
+  <style>
+    :root{--bg:#0f1724;--ground:#1f2937;--card:#0b1220;--accent:#38bdf8}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Arial;color:#e6eef8;background:linear-gradient(180deg,var(--bg),#071024);display:flex;align-items:center;justify-content:center}
+    .wrap{width:min(920px,95vw);background:rgba(255,255,255,0.02);border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.7)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    h1{font-size:18px;margin:0}
+    .controls{font-size:13px;opacity:0.9}
+    canvas{display:block;width:100%;height:450px;background:linear-gradient(180deg,#081129,#05202b);border-radius:8px}
+    .hud{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+    .btn{background:var(--accent);color:#012; padding:8px 10px;border-radius:8px;border:none;font-weight:600;cursor:pointer}
+    .small{font-size:13px;color:#9fb7c9}
+    .touch-controls{display:flex;justify-content:center;gap:12px;margin-top:12px}
+    .touch-btn{background:var(--accent);color:#012;font-weight:600;font-size:16px;width:70px;height:70px;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Joguinho do Quadrado</h1>
+      <div class="controls">Use ← → ou A D para mover. Espaço para pular.</div>
+    </header>
+
+    <canvas id="game" width="800" height="450" aria-label="Canvas do jogo"></canvas>
+
+    <div class="hud">
+      <button class="btn" id="restart">Reiniciar</button>
+      <div class="small">Pressione R para reiniciar • P para pausar</div>
+    </div>
+
+    <!-- Controles de toque -->
+    <div class="touch-controls">
+      <button class="touch-btn" id="btn-left">◀</button>
+      <button class="touch-btn" id="btn-jump">⭡</button>
+      <button class="touch-btn" id="btn-right">▶</button>
+    </div>
+
+    <footer>Feito em um único arquivo HTML — movimento simples, física básica, detecção de chão e controles por toque.</footer>
+  </div>
+
+  <script>
+    // Configurações do jogador e da física
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    // Mundo
+    const gravity = 0.9;       // aceleração da gravidade
+    const friction = 0.85;     // atrito horizontal ao tocar o chão
+
+    // Jogador
+    const player = {
+      x: 80,
+      y: H - 80,
+      w: 40,
+      h: 40,
+      vx: 0,
+      vy: 0,
+      speed: 0.9,     // aceleração horizontal
+      maxSpeed: 6,    // velocidade máxima horizontal
+      jumpStrength: -16,
+      color: '#f97316',
+      onGround: false
+    };
+
+    // Chão / plataforma simples
+    const ground = { x: 0, y: H - 40, w: W, h: 40 };
+
+    // Controles
+    const keys = { left:false, right:false, jump:false };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if (e.code === 'Space') keys.jump = true;
+      if (e.key === 'p' || e.key === 'P') running = !running;
+      if (e.key === 'r' || e.key === 'R') reset();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+      if (e.code === 'Space') keys.jump = false;
+    });
+
+    // Controles por toque
+    function bindTouch(id, key){
+      const btn = document.getElementById(id);
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+      btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+    }
+    bindTouch('btn-left','left');
+    bindTouch('btn-right','right');
+    bindTouch('btn-jump','jump');
+
+    // Botão reiniciar
+    document.getElementById('restart').addEventListener('click', reset);
+
+    function reset(){
+      player.x = 80; player.y = H - 80; player.vx = 0; player.vy = 0; player.onGround = false; running = true;
+    }
+
+    // Estado do jogo
+    let running = true;
+
+    function step(){
+      // Entrada horizontal
+      if (keys.left) player.vx -= player.speed;
+      if (keys.right) player.vx += player.speed;
+
+      // Limita velocidade horizontal
+      if (player.vx > player.maxSpeed) player.vx = player.maxSpeed;
+      if (player.vx < -player.maxSpeed) player.vx = -player.maxSpeed;
+
+      // Pular (permitido só se estiver no chão)
+      if (keys.jump && player.onGround){
+        player.vy = player.jumpStrength;
+        player.onGround = false;
+      }
+
+      // Aplica física
+      player.vy += gravity * 0.6; // acelera a queda
+      player.x += player.vx;
+      player.y += player.vy;
+
+      // Colisão com as bordas da tela
+      if (player.x < 0){ player.x = 0; player.vx = 0; }
+      if (player.x + player.w > W){ player.x = W - player.w; player.vx = 0; }
+
+      // Colisão com o chão
+      if (player.y + player.h > ground.y){
+        player.y = ground.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        // aplica atrito ao tocar o chão
+        player.vx *= friction;
+        if (Math.abs(player.vx) < 0.15) player.vx = 0;
+      } else {
+        player.onGround = false;
+      }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+
+      ctx.fillStyle = '#061428';
+      ctx.fillRect(0,0,W,H);
+
+      ctx.fillStyle = '#0b2a36';
+      ctx.fillRect(ground.x, ground.y, ground.w, ground.h);
+
+      ctx.fillStyle = player.color;
+      ctx.fillRect(Math.round(player.x), Math.round(player.y), player.w, player.h);
+
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(Math.round(player.x)+6, ground.y + 2, player.w, 6);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = '#9fd2ea';
+      ctx.font = '12px system-ui, Arial';
+      ctx.fillText('Pos: ' + Math.round(player.x) + ', ' + Math.round(player.y), 10, 18);
+      ctx.fillText('Vel: ' + Math.round(player.vx*10)/10 + ', ' + Math.round(player.vy*10)/10, 10, 34);
+
+      if (!running){
+        ctx.fillStyle = 'rgba(2,6,23,0.7)';
+        ctx.fillRect(W/2 - 120, H/2 - 36, 240, 72);
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.font = '20px system-ui';
+        ctx.fillText('PAUSADO', W/2, H/2 + 8);
+        ctx.textAlign = 'start';
+      }
+    }
+
+    function loop(){
+      if (running){ step(); }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function fitCanvas(){
+      const containerWidth = Math.min(920, window.innerWidth * 0.95);
+      const scale = containerWidth / 800;
+      canvas.style.width = Math.round(800 * scale) + 'px';
+      canvas.style.height = Math.round(450 * scale) + 'px';
+    }
+    window.addEventListener('resize', fitCanvas);
+    fitCanvas();
+
+    reset();
+    loop();
+  </script>
+</body>
+</html>
